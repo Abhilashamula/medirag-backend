@@ -30,7 +30,7 @@ public class DocumentIngestionService {
 	public void processDocument(Long documentId) {
 
 		boolean claimed = statusService.transition(documentId, DocumentProcessingStatus.QUEUED,
-				DocumentProcessingStatus.INDEXING, null);
+				DocumentProcessingStatus.EXTRACTING, null);
 
 		if (!claimed) {
 
@@ -39,13 +39,19 @@ public class DocumentIngestionService {
 			return;
 		}
 
-		DocumentProcessingStatus currentStatus = DocumentProcessingStatus.INDEXING;
+		DocumentProcessingStatus currentStatus = DocumentProcessingStatus.EXTRACTING;
+		statusService.updateProgress(documentId, 10);
 
 		try {
 
 			// STEP 1: Extract and index document.
 
-			log.info("Starting indexing for document {}", documentId);
+			log.info("Starting extraction and indexing for document {}", documentId);
+
+			statusService.transition(documentId, DocumentProcessingStatus.EXTRACTING,
+					DocumentProcessingStatus.STRUCTURING, null);
+			currentStatus = DocumentProcessingStatus.STRUCTURING;
+			statusService.updateProgress(documentId, 30);
 
 			int totalChunks = indexingService.indexDocument(documentId);
 
@@ -55,6 +61,10 @@ public class DocumentIngestionService {
 			}
 
 			log.info("Document {} indexed into {} chunks", documentId, totalChunks);
+			statusService.transition(documentId, DocumentProcessingStatus.STRUCTURING,
+					DocumentProcessingStatus.INDEXING, null);
+			currentStatus = DocumentProcessingStatus.INDEXING;
+			statusService.updateProgress(documentId, 60);
 
 			// STEP 2: Update status to EMBEDDING.
 
@@ -66,6 +76,7 @@ public class DocumentIngestionService {
 			}
 
 			currentStatus = DocumentProcessingStatus.EMBEDDING;
+			statusService.updateProgress(documentId, 80);
 
 			// STEP 3: Generate embeddings.
 
@@ -84,6 +95,7 @@ public class DocumentIngestionService {
 					DocumentProcessingStatus.READY, null);
 
 			if (ready) {
+				statusService.updateProgress(documentId, 100);
 
 				log.info("Document {} is READY. Chunks: {}, " + "Embeddings: {}", documentId, totalChunks,
 						embeddedChunks);
@@ -91,11 +103,9 @@ public class DocumentIngestionService {
 
 		} catch (Exception exception) {
 
-			String safeError = currentStatus == DocumentProcessingStatus.INDEXING
-
-					? "Document extraction or indexing failed."
-
-					: "Embedding generation failed. " + "Check Ollama availability.";
+			String safeError = currentStatus == DocumentProcessingStatus.EMBEDDING
+					? "Embedding generation failed. Check Ollama availability."
+					: "Document extraction or indexing failed.";
 
 			log.error("Processing failed for document {}. " + "Stage: {}, Error type: {}", documentId, currentStatus,
 					exception.getClass().getSimpleName());

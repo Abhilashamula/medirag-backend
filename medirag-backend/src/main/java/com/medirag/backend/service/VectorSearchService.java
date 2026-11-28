@@ -78,4 +78,45 @@ public class VectorSearchService {
                 limit
         );
     }
+
+    public List<VectorSearchResult> keywordSearch(
+            String question,
+            int limit) {
+        if (question == null || question.isBlank()) {
+            return List.of();
+        }
+
+        String sql = """
+            SELECT
+                c.document_id,
+                d.file_name,
+                c.chunk_index,
+                c.page_number,
+                c.content,
+                ts_rank(to_tsvector('english', coalesce(c.content, '')),
+                        plainto_tsquery('english', ?)) AS similarity
+            FROM document_chunks c
+            JOIN documents d ON d.id = c.document_id
+            WHERE d.processing_status = 'READY'
+              AND to_tsvector('english', coalesce(c.content, ''))
+                  @@ plainto_tsquery('english', ?)
+            ORDER BY similarity DESC
+            LIMIT ?
+            """;
+
+        return jdbcTemplate.query(
+                sql,
+                (rs, rowNum) -> new VectorSearchResult(
+                        rs.getLong("document_id"),
+                        rs.getString("file_name"),
+                        rs.getInt("chunk_index"),
+                        (Integer) rs.getObject("page_number"),
+                        rs.getString("content"),
+                        rs.getDouble("similarity")
+                ),
+                question,
+                question,
+                limit
+        );
+    }
 }

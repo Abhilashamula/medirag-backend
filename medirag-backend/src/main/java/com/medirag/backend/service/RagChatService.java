@@ -2,10 +2,14 @@
 package com.medirag.backend.service;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+
+import com.medirag.backend.repository.DocumentChunkRepository;
 
 @Service
 public class RagChatService {
@@ -13,6 +17,7 @@ public class RagChatService {
     private final VectorSearchService vectorSearchService;
 
     private final OllamaService ollamaService;
+    private final DocumentChunkRepository chunkRepository;
 
     @Value("${medirag.rag.top-k:5}")
     private int topK;
@@ -23,12 +28,13 @@ public class RagChatService {
     public RagChatService(
 
             VectorSearchService vectorSearchService,
-
-            OllamaService ollamaService) {
+            OllamaService ollamaService,
+            DocumentChunkRepository chunkRepository) {
 
         this.vectorSearchService = vectorSearchService;
 
         this.ollamaService = ollamaService;
+        this.chunkRepository = chunkRepository;
     }
 
     public record Source(
@@ -70,11 +76,12 @@ public class RagChatService {
             );
         }
 
+        List<VectorSearchService.VectorSearchResult> dense =
+                vectorSearchService.search(question, topK);
+        List<VectorSearchService.VectorSearchResult> keyword =
+                vectorSearchService.keywordSearch(question, topK);
         List<VectorSearchService.VectorSearchResult> results =
-                vectorSearchService.search(
-                        question,
-                        topK
-                );
+                reciprocalRankFusion(dense, keyword, topK);
 
         List<VectorSearchService.VectorSearchResult> relevant =
                 results.stream()
@@ -184,6 +191,53 @@ public class RagChatService {
     // ==========================================
     // EVIDENCE-AWARE MEDICAL PROMPT
     // ==========================================
+
+    private List<VectorSearchService.VectorSearchResult>
+            reciprocalRankFusion(
+                    List<VectorSearchService.VectorSearchResult> dense,
+                    List<VectorSearchService.VectorSearchResult> keyword,
+                    int limit) {
+
+        Map<String, Double> scores = new LinkedHashMap<>();
+        Map<String, VectorSearchService.VectorSearchResult> records =
+                new LinkedHashMap<>();
+
+        addRankedRecords(dense, scores, records);
+        addRankedRecords(keyword, scores, records);
+
+        return scores.entrySet().stream()
+                .sorted(Map.Entry.<String, Double>comparingByValue().reversed())
+                .limit(limit)
+                .map(entry -> {
+                    var original = records.get(entry.getKey());
+                    Double denseOrKeywordScore = original.similarity();
+                    double relevance = entry.getValue() >= 2.0 / 61.0
+                            ? 1.0
+                            : denseOrKeywordScore == null ? 0.0 : denseOrKeywordScore;
+                    return new VectorSearchService.VectorSearchResult(
+                            original.documentId(),
+                            original.fileName(),
+                            original.chunkIndex(),
+                            original.pageNumber(),
+                            original.content(),
+                            relevance
+                    );
+                })
+                .toList();
+    }
+
+    private void addRankedRecords(
+            List<VectorSearchService.VectorSearchResult> ranked,
+            Map<String, Double> scores,
+            Map<String, VectorSearchService.VectorSearchResult> records) {
+
+        for (int rank = 0; rank < ranked.size(); rank++) {
+            var result = ranked.get(rank);
+            String key = result.documentId() + ":" + result.chunkIndex();
+            records.putIfAbsent(key, result);
+            scores.merge(key, 1.0 / (60.0 + rank + 1.0), Double::sum);
+        }
+    }
 
     private String buildPrompt(
 

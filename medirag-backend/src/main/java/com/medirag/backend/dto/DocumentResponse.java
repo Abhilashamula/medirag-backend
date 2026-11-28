@@ -22,7 +22,9 @@ public record DocumentResponse(
 
         String processingError,
 
-        LocalDateTime processedAt
+        LocalDateTime processedAt,
+
+        Integer progressPercent
 
 ) {
 
@@ -41,7 +43,8 @@ public record DocumentResponse(
             uploadedAt,
             null,
             null,
-            null
+            null,
+            0
         );
     }
 
@@ -55,7 +58,8 @@ public record DocumentResponse(
                 document.getUploadedAt(),
                 document.getProcessingStatus(),
                 document.getProcessingError(),
-                document.getProcessedAt()
+                document.getProcessedAt(),
+                document.getProgressPercent()
         );
     }
 }

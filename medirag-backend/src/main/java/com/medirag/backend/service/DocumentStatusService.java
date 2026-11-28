@@ -43,4 +43,12 @@ public class DocumentStatusService {
                 processedAt
         ) == 1;
     }
+
+    @Transactional(
+        propagation = Propagation.REQUIRES_NEW
+    )
+    public void updateProgress(Long documentId, int progressPercent) {
+        int bounded = Math.max(0, Math.min(100, progressPercent));
+        repository.updateProgress(documentId, bounded);
+    }
 }

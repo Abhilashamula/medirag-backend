@@ -2,6 +2,9 @@
 package com.medirag.backend.service;
 
 import java.io.IOException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
@@ -176,6 +179,16 @@ public class DocumentService {
                     "Maximum file size is 50 MB");
         }
 
+        String fileHash = sha256(bytes);
+
+        var existing = repository.findByFileHash(fileHash);
+        if (existing.isPresent()) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "This document has already been uploaded"
+            );
+        }
+
         String detectedType = tika.detect(bytes);
 
         if (!allowedMimeTypes.contains(detectedType)) {
@@ -192,6 +205,8 @@ public class DocumentService {
         document.setFileSize((long) bytes.length);
         document.setFileData(bytes);
         document.setUploadedAt(LocalDateTime.now());
+        document.setFileHash(fileHash);
+        document.setProgressPercent(0);
 
         document.setProcessingStatus(
                 DocumentProcessingStatus.QUEUED
@@ -208,6 +223,15 @@ public class DocumentService {
         );
 
         return saved;
+    }
+
+    private String sha256(byte[] bytes) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            return HexFormat.of().formatHex(digest.digest(bytes));
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("SHA-256 is unavailable", exception);
+        }
     }
 
     public List<Document> getAllDocuments() {
@@ -234,7 +258,8 @@ public class DocumentService {
                 document.getProcessingStatus();
 
         if (status != DocumentProcessingStatus.FAILED
-                && status != DocumentProcessingStatus.QUEUED) {
+                && status != DocumentProcessingStatus.QUEUED
+                && status != DocumentProcessingStatus.CANCELLED) {
 
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
@@ -272,6 +297,9 @@ public class DocumentService {
 
         if (status == DocumentProcessingStatus.INDEXING
                 || status == DocumentProcessingStatus.EMBEDDING
+                || status == DocumentProcessingStatus.EXTRACTING
+                || status == DocumentProcessingStatus.OCR_PROCESSING
+                || status == DocumentProcessingStatus.STRUCTURING
                 || status == DocumentProcessingStatus.QUEUED) {
 
             throw new ResponseStatusException(
@@ -281,5 +309,40 @@ public class DocumentService {
         }
 
         repository.delete(document);
+    }
+
+    @Transactional
+    public void cancelProcessing(Long id) {
+        Document document = getDocument(id);
+        Set<DocumentProcessingStatus> cancellable = Set.of(
+                DocumentProcessingStatus.QUEUED,
+                DocumentProcessingStatus.EXTRACTING,
+                DocumentProcessingStatus.OCR_PROCESSING,
+                DocumentProcessingStatus.STRUCTURING,
+                DocumentProcessingStatus.INDEXING,
+                DocumentProcessingStatus.EMBEDDING
+        );
+
+        if (!cancellable.contains(document.getProcessingStatus())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Document is not in a cancellable state"
+            );
+        }
+
+        int updated = repository.transitionStatus(
+                id,
+                document.getProcessingStatus(),
+                DocumentProcessingStatus.CANCELLED,
+                "Processing cancelled.",
+                null
+        );
+
+        if (updated != 1) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Document status changed. Please refresh."
+            );
+        }
     }
 }

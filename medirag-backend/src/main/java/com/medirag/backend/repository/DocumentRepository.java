@@ -14,6 +14,8 @@ import com.medirag.backend.enums.DocumentProcessingStatus;
 public interface DocumentRepository
         extends JpaRepository<Document, Long> {
 
+    java.util.Optional<Document> findByFileHash(String fileHash);
+
     @Modifying(clearAutomatically = true)
     @Query("""
         UPDATE Document d
@@ -32,5 +34,16 @@ public interface DocumentRepository
             @Param("error") String error,
             @Param("processedAt")
             LocalDateTime processedAt
+    );
+
+    @Modifying(clearAutomatically = true)
+    @Query("""
+        UPDATE Document d
+        SET d.progressPercent = :progressPercent
+        WHERE d.id = :id
+        """)
+    int updateProgress(
+            @Param("id") Long id,
+            @Param("progressPercent") Integer progressPercent
     );
 }

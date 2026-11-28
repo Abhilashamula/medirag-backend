@@ -147,4 +147,14 @@ public class DocumentController {
                     "Document processing submitted"
                 ));
     }
+
+    @PostMapping("/{id}/cancel")
+    public ResponseEntity<?> cancelProcessing(
+            @PathVariable Long id) {
+        documentService.cancelProcessing(id);
+        return ResponseEntity.ok(Map.of(
+                "documentId", id,
+                "message", "Document processing cancelled"
+        ));
+    }
 }

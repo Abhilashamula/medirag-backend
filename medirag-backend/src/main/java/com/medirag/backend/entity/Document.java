@@ -44,6 +44,12 @@ public class Document {
     @Column(name = "processed_at")
     private LocalDateTime processedAt;
 
+    @Column(name = "file_hash", length = 64)
+    private String fileHash;
+
+    @Column(name = "progress_percent", nullable = false)
+    private Integer progressPercent = 0;
+
     public Document() {
     }
 
@@ -118,5 +124,21 @@ public class Document {
 
     public void setProcessedAt(LocalDateTime processedAt) {
         this.processedAt = processedAt;
+    }
+
+    public String getFileHash() {
+        return fileHash;
+    }
+
+    public void setFileHash(String fileHash) {
+        this.fileHash = fileHash;
+    }
+
+    public Integer getProgressPercent() {
+        return progressPercent;
+    }
+
+    public void setProgressPercent(Integer progressPercent) {
+        this.progressPercent = progressPercent;
     }
 }

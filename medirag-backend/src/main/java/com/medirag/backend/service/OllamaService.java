@@ -7,6 +7,7 @@ import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 @Service
 public class OllamaService {
@@ -36,11 +37,19 @@ public class OllamaService {
                 "stream", false
         );
 
-        Map<String, Object> response = restClient.post()
-                .uri("/api/generate")
-                .body(request)
-                .retrieve()
-                .body(Map.class);
+        Map<String, Object> response;
+        try {
+            response = restClient.post()
+                    .uri("/api/generate")
+                    .body(request)
+                    .retrieve()
+                    .body(Map.class);
+        } catch (RestClientException exception) {
+            throw new IllegalStateException(
+                    "Ollama is unavailable or timed out",
+                    exception
+            );
+        }
 
         if (response == null || response.get("response") == null) {
             throw new IllegalStateException(
@@ -49,5 +58,17 @@ public class OllamaService {
         }
 
         return response.get("response").toString();
+    }
+
+    public boolean isAvailable() {
+        try {
+            restClient.get()
+                    .uri("/api/tags")
+                    .retrieve()
+                    .toBodilessEntity();
+            return true;
+        } catch (RestClientException exception) {
+            return false;
+        }
     }
 }

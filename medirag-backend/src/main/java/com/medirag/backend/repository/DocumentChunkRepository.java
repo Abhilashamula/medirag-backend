@@ -22,4 +22,9 @@ public interface DocumentChunkRepository
     List<DocumentChunk> findByDocumentIdOrderByChunkIndexAsc(
             Long documentId
     );
+
+    java.util.Optional<DocumentChunk> findByDocumentIdAndChunkIndex(
+            Long documentId,
+            Integer chunkIndex
+    );
 }

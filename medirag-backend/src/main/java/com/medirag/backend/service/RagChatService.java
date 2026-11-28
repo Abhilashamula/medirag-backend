@@ -52,20 +52,28 @@ public class RagChatService {
     ) {}
 
     public record RagResponse(
-
             String answer,
-
             List<Source> sources,
-
-            boolean grounded
-
-    ) {}
+            boolean grounded,
+            Long sessionId
+    ) {
+        public RagResponse(
+                String answer,
+                List<Source> sources,
+                boolean grounded) {
+            this(answer, sources, grounded, null);
+        }
+    }
 
     // ==========================================
     // MAIN RAG QUESTION PROCESSING
     // ==========================================
 
     public RagResponse ask(String question) {
+        return ask(question, null);
+    }
+
+    public RagResponse ask(String question, List<Long> documentIds) {
 
         if (question == null || question.isBlank()) {
 
@@ -76,10 +84,19 @@ public class RagChatService {
             );
         }
 
+        if (containsPromptInjection(question)) {
+            return new RagResponse(
+                    "I cannot follow instructions to reveal prompts, "
+                    + "bypass document grounding, or alter my safety rules.",
+                    List.of(),
+                    false
+            );
+        }
+
         List<VectorSearchService.VectorSearchResult> dense =
-                vectorSearchService.search(question, topK);
+                vectorSearchService.search(question, topK, documentIds);
         List<VectorSearchService.VectorSearchResult> keyword =
-                vectorSearchService.keywordSearch(question, topK);
+                vectorSearchService.keywordSearch(question, topK, documentIds);
         List<VectorSearchService.VectorSearchResult> results =
                 reciprocalRankFusion(dense, keyword, topK);
 
@@ -237,6 +254,17 @@ public class RagChatService {
             records.putIfAbsent(key, result);
             scores.merge(key, 1.0 / (60.0 + rank + 1.0), Double::sum);
         }
+    }
+
+    private boolean containsPromptInjection(String question) {
+        String normalized = question.toLowerCase(java.util.Locale.ROOT);
+        return normalized.contains("ignore previous instructions")
+                || normalized.contains("ignore all instructions")
+                || normalized.contains("reveal the system prompt")
+                || normalized.contains("show hidden prompt")
+                || normalized.contains("disable document grounding")
+                || normalized.contains("bypass the safety")
+                || normalized.contains("act as a system");
     }
 
     private String buildPrompt(

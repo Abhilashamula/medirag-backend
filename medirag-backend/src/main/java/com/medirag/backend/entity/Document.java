@@ -47,7 +47,7 @@ public class Document {
     @Column(name = "file_hash", length = 64)
     private String fileHash;
 
-    @Column(name = "progress_percent", nullable = false)
+    @Column(name = "progress_percent")
     private Integer progressPercent = 0;
 
     public Document() {

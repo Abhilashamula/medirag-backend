@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -57,5 +58,17 @@ public class HumanVerificationController {
             @PathVariable Long documentId) {
         return ResponseEntity.ok(
                 repository.findByDocumentIdOrderByVerifiedAtDesc(documentId));
+    }
+
+    @DeleteMapping("/{documentId}/verifications/{verificationId}")
+    public ResponseEntity<Void> delete(
+            @PathVariable Long documentId,
+            @PathVariable Long verificationId) {
+        repository.findById(verificationId).ifPresent(existing -> {
+            if (existing.getDocumentId().equals(documentId)) {
+                repository.delete(existing);
+            }
+        });
+        return ResponseEntity.noContent().build();
     }
 }

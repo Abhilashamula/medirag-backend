@@ -23,6 +23,7 @@ import com.medirag.backend.entity.Document;
 import com.medirag.backend.enums.DocumentProcessingStatus;
 import com.medirag.backend.event.DocumentUploadedEvent;
 import com.medirag.backend.repository.DocumentRepository;
+import com.medirag.backend.repository.DocumentChunkRepository;
 
 @Service
 public class DocumentService {
@@ -103,14 +104,17 @@ public class DocumentService {
     private final DocumentRepository repository;
     private final ApplicationEventPublisher eventPublisher;
     private final Tika tika;
+    private final DocumentChunkRepository chunkRepository;
 
     public DocumentService(
             DocumentRepository repository,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher,
+            DocumentChunkRepository chunkRepository) {
 
         this.repository = repository;
         this.eventPublisher = eventPublisher;
         this.tika = new Tika();
+        this.chunkRepository = chunkRepository;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -259,7 +263,8 @@ public class DocumentService {
 
         if (status != DocumentProcessingStatus.FAILED
                 && status != DocumentProcessingStatus.QUEUED
-                && status != DocumentProcessingStatus.CANCELLED) {
+                && status != DocumentProcessingStatus.CANCELLED
+                && status != DocumentProcessingStatus.READY) {
 
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
@@ -308,6 +313,7 @@ public class DocumentService {
             );
         }
 
+        chunkRepository.deleteByDocumentId(id);
         repository.delete(document);
     }
 

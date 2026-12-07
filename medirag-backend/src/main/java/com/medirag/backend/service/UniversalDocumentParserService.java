@@ -38,9 +38,8 @@ public class UniversalDocumentParserService {
             throw new IOException("Document file is empty");
         }
 
-        if (contentType == null) {
-            throw new IOException(
-                    "Document content type is missing");
+        if (contentType == null || contentType.isBlank()) {
+            contentType = tika.detect(fileBytes, document.getFileName());
         }
 
         System.out.println("========== MEDIRAG PARSER ==========");

@@ -29,7 +29,7 @@ import com.medirag.backend.repository.DocumentChunkRepository;
 public class DocumentService {
 
     private static final long MAX_FILE_SIZE =
-            50L * 1024 * 1024;
+            250L * 1024 * 1024;
 
     private static final Map<String, Set<String>>
             SUPPORTED_FORMATS = Map.ofEntries(
@@ -98,7 +98,36 @@ public class DocumentService {
 
         Map.entry(".tiff", Set.of(
             "image/tiff"
-        ))
+        )),
+
+        // Additional office/text formats handled by Apache Tika.
+        Map.entry(".doc", Set.of("application/msword")),
+        Map.entry(".xls", Set.of("application/vnd.ms-excel")),
+        Map.entry(".ppt", Set.of("application/vnd.ms-powerpoint")),
+        Map.entry(".odt", Set.of("application/vnd.oasis.opendocument.text")),
+        Map.entry(".ods", Set.of("application/vnd.oasis.opendocument.spreadsheet")),
+        Map.entry(".odp", Set.of("application/vnd.oasis.opendocument.presentation")),
+        Map.entry(".rtf", Set.of("application/rtf", "text/rtf")),
+        Map.entry(".md", Set.of("text/markdown", "text/plain")),
+        Map.entry(".yaml", Set.of("application/yaml", "text/yaml", "text/plain")),
+        Map.entry(".yml", Set.of("application/yaml", "text/yaml", "text/plain")),
+        Map.entry(".log", Set.of("text/plain")),
+
+        // Media is retained losslessly and its metadata is indexed.
+        Map.entry(".mp4", Set.of("video/mp4")),
+        Map.entry(".m4v", Set.of("video/x-m4v", "video/mp4")),
+        Map.entry(".mov", Set.of("video/quicktime")),
+        Map.entry(".avi", Set.of("video/x-msvideo")),
+        Map.entry(".mkv", Set.of("video/x-matroska")),
+        Map.entry(".webm", Set.of("video/webm")),
+        Map.entry(".mp3", Set.of("audio/mpeg")),
+        Map.entry(".wav", Set.of("audio/wav", "audio/x-wav")),
+        Map.entry(".m4a", Set.of("audio/mp4", "audio/x-m4a")),
+        Map.entry(".flac", Set.of("audio/flac")),
+        Map.entry(".gif", Set.of("image/gif")),
+        Map.entry(".bmp", Set.of("image/bmp", "image/x-ms-bmp")),
+        Map.entry(".webp", Set.of("image/webp")),
+        Map.entry(".svg", Set.of("image/svg+xml"))
     );
 
     private final DocumentRepository repository;
@@ -128,7 +157,7 @@ public class DocumentService {
 
         if (file.getSize() > MAX_FILE_SIZE) {
             throw new IllegalArgumentException(
-                    "Maximum file size is 50 MB");
+                    "Maximum file size is 250 MB");
         }
 
         String fileName = file.getOriginalFilename();
@@ -180,7 +209,7 @@ public class DocumentService {
 
         if (bytes.length > MAX_FILE_SIZE) {
             throw new IllegalArgumentException(
-                    "Maximum file size is 50 MB");
+                    "Maximum file size is 250 MB");
         }
 
         String fileHash = sha256(bytes);

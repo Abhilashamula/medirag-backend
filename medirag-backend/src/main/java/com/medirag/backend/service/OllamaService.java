@@ -34,7 +34,12 @@ public class OllamaService {
         Map<String, Object> request = Map.of(
                 "model", chatModel,
                 "prompt", question,
-                "stream", false
+                "stream", false,
+                "keep_alive", "10m",
+                "options", Map.of(
+                        "num_predict", 512,
+                        "temperature", 0.1
+                )
         );
 
         Map<String, Object> response;

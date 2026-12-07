@@ -48,6 +48,13 @@ public class ChatHistoryService {
             String role,
             String content) {
         messageRepository.save(new ChatMessage(session, role, content));
+        if ("user".equalsIgnoreCase(role)
+                && (session.getTitle() == null
+                    || session.getTitle().isBlank()
+                    || "New chat".equals(session.getTitle()))) {
+            String title = content == null ? "New chat" : content.trim();
+            session.setTitle(title.substring(0, Math.min(title.length(), 80)));
+        }
         session.setUpdatedAt(LocalDateTime.now());
         sessionRepository.save(session);
     }
@@ -68,6 +75,7 @@ public class ChatHistoryService {
         ChatSession session = sessionRepository.findById(sessionId)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Chat session not found"));
+        messageRepository.deleteBySessionId(sessionId);
         sessionRepository.delete(session);
     }
 }

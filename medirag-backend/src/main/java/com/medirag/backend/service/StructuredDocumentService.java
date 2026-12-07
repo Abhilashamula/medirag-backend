@@ -51,6 +51,7 @@ public class StructuredDocumentService {
     private final LayoutAwareOcrService layoutOcrService;
 
     private final TableReconstructionService tableService;
+    private final MediaTranscriptionService mediaTranscriptionService;
 
     @Value("${medirag.ocr.max-pdf-pages:30}")
     private int maxPdfPages;
@@ -72,12 +73,14 @@ public class StructuredDocumentService {
 
             LayoutAwareOcrService layoutOcrService,
 
-            TableReconstructionService tableService) {
+            TableReconstructionService tableService,
+            MediaTranscriptionService mediaTranscriptionService) {
 
         this.documentService = documentService;
         this.parserService = parserService;
         this.layoutOcrService = layoutOcrService;
         this.tableService = tableService;
+        this.mediaTranscriptionService = mediaTranscriptionService;
     }
 
     // ==========================================
@@ -145,6 +148,17 @@ public class StructuredDocumentService {
                     blocks,
                     warnings
             );
+            if (mimeType != null && mimeType.startsWith("video/")) {
+                warnings.add("Video content was indexed with container metadata. "
+                        + "Audio transcription and frame OCR require FFmpeg/ASR configuration.");
+            }
+            if (mimeType != null && (mimeType.startsWith("video/") || mimeType.startsWith("audio/"))) {
+                var media = mediaTranscriptionService.transcribe(bytes, fileName, mimeType);
+                if (!media.text().isBlank()) {
+                    addTextBlock(blocks, null, fileName + " - Transcript", media.text(), "WHISPER", null, List.of("Speech transcript requires review"));
+                }
+                warnings.addAll(media.warnings());
+            }
         }
 
         if (blocks.isEmpty()) {
@@ -753,7 +767,11 @@ public class StructuredDocumentService {
         );
 
         if (lowerName.endsWith(".docx")
-                || lowerName.endsWith(".pptx")) {
+                || lowerName.endsWith(".pptx")
+                || lowerName.endsWith(".doc")
+                || lowerName.endsWith(".ppt")
+                || lowerName.endsWith(".odt")
+                || lowerName.endsWith(".odp")) {
 
             warnings.add(
                     "Embedded images and complex tables "

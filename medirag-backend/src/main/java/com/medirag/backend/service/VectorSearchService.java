@@ -5,6 +5,7 @@ import java.util.List;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import jakarta.annotation.PostConstruct;
 
 @Service
 public class VectorSearchService {
@@ -21,6 +22,20 @@ public class VectorSearchService {
         this.jdbcTemplate = jdbcTemplate;
         this.embeddingService = embeddingService;
         this.vectorStoreService = vectorStoreService;
+    }
+
+    @PostConstruct
+    void ensureSearchIndexes() {
+        // These are safe on PostgreSQL and make both retrieval paths scale.
+        // Keep startup resilient for local/test databases without pgvector.
+        try {
+            jdbcTemplate.execute("CREATE INDEX IF NOT EXISTS idx_chunks_content_fts "
+                    + "ON document_chunks USING GIN (to_tsvector('english', coalesce(content, '')))");
+        } catch (Exception ignored) { }
+        try {
+            jdbcTemplate.execute("CREATE INDEX IF NOT EXISTS idx_chunks_embedding_hnsw "
+                    + "ON document_chunks USING hnsw (embedding vector_cosine_ops)");
+        } catch (Exception ignored) { }
     }
 
     public record VectorSearchResult(

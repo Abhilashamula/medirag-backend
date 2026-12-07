@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -18,6 +19,11 @@ public class RagChatService {
 
     private final OllamaService ollamaService;
     private final DocumentChunkRepository chunkRepository;
+    private final Map<String, RagResponse> answerCache = new LinkedHashMap<>(128, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, RagResponse> eldest) {
+            return size() > 100;
+        }
+    };
 
     @Value("${medirag.rag.top-k:5}")
     private int topK;
@@ -93,6 +99,13 @@ public class RagChatService {
             );
         }
 
+        String cacheKey = question.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT)
+                + "|" + (documentIds == null ? "all" : documentIds.stream().sorted().toList());
+        synchronized (answerCache) {
+            RagResponse cached = answerCache.get(cacheKey);
+            if (cached != null) return cached;
+        }
+
         List<VectorSearchService.VectorSearchResult> dense =
                 vectorSearchService.search(question, topK, documentIds);
         List<VectorSearchService.VectorSearchResult> keyword =
@@ -129,6 +142,7 @@ public class RagChatService {
 
         List<Source> sources = new ArrayList<>();
 
+        int contextLimit = 7000;
         for (int i = 0; i < relevant.size(); i++) {
 
             var result = relevant.get(i);
@@ -156,7 +170,8 @@ public class RagChatService {
                    .append("\n");
 
             context.append("Content:\n")
-                   .append(result.content())
+                   .append(result.content(), 0, Math.min(result.content().length(),
+                           Math.max(0, contextLimit - context.length())))
                    .append("\n");
 
             context.append("--- END SOURCE ---\n");
@@ -195,7 +210,7 @@ public class RagChatService {
             );
         }
 
-        return new RagResponse(
+        RagResponse response = new RagResponse(
 
                 answer.trim(),
 
@@ -203,6 +218,8 @@ public class RagChatService {
 
                 true
         );
+        synchronized (answerCache) { answerCache.put(cacheKey, response); }
+        return response;
     }
 
     // ==========================================
